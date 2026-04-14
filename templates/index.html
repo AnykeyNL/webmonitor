@@ -1,0 +1,207 @@
+{% extends "base.html" %}
+{% block title %}Dashboard · WebMonitor{% endblock %}
+{% block body %}
+<h1>Monitored sites</h1>
+
+{% if request.args.get('msg') == 'sms_ok' %}
+<p class="banner ok">Test SMS sent.</p>
+{% endif %}
+{% if request.args.get('msg') == 'openai_ok' %}
+<p class="banner ok">OpenAI test OK{% if request.args.get('oinfo') %}: {{ request.args.get('oinfo') }}{% endif %}.</p>
+{% endif %}
+{% if request.args.get('err') %}
+<p class="banner err">SMS error: {{ request.args.get('err') }}</p>
+{% endif %}
+{% if request.args.get('oerr') %}
+<p class="banner err">OpenAI error: {{ request.args.get('oerr') }}</p>
+{% endif %}
+
+{% set ck = request.args.get('check') %}
+{% set sn = request.args.get('site') %}
+{% if ck == 'baseline' %}
+<p class="banner ok">Initial snapshot stored for <strong>{{ sn }}</strong> — future changes will be detected.</p>
+{% elif ck == 'changed' %}
+<p class="banner warn">Content <strong>changed</strong> for <strong>{{ sn }}</strong> (SMS sent if enabled).</p>
+{% elif ck == 'same' %}
+<p class="banner ok">Manual check: no content change for <strong>{{ sn }}</strong>.</p>
+{% elif ck == 'ok' %}
+<p class="banner ok">Manual check completed for <strong>{{ sn }}</strong> (health-only or no content mode).</p>
+{% elif ck == 'pending' %}
+<p class="banner err">Check for <strong>{{ sn }}</strong> did not finish baseline (empty or missing body).</p>
+{% elif ck == 'missing' %}
+<p class="banner err">Monitor not found.</p>
+{% elif ck == 'error' %}
+<p class="banner err">Check failed{% if sn %} for <strong>{{ sn }}</strong>{% endif %}: {{ request.args.get('reason', '') }}</p>
+{% elif ck == 'snapshot_ok' %}
+<p class="banner ok">Snapshot saved for <strong>{{ sn }}</strong>{% if request.args.get('edition') %} — edition <code>{{ request.args.get('edition') }}</code>{% endif %}.</p>
+{% elif ck == 'snapshot_err' %}
+<p class="banner err">Snapshot failed{% if sn %} for <strong>{{ sn }}</strong>{% endif %}: {{ request.args.get('reason', '') }}</p>
+{% endif %}
+
+<p class="meta time-note">Times are shown in CET/CEST using <code>{{ display_tz }}</code> (set <code>WEBMONITOR_DISPLAY_TZ</code> to another IANA name if needed).</p>
+
+<p class="meta">
+  SMS gateway:
+  {% if sms_ok %}
+  <span class="pill ok">configured</span>
+  <span class="sub-inline">(max {{ sms_hourly_limit }} SMS/h)</span>
+  {% else %}
+  <span class="pill warn">not configured</span> — copy <code>sms_config.example.json</code> to <code>sms_config.json</code>
+  {% endif %}
+  &nbsp;·&nbsp; OpenAI:
+  {% if openai_ok %}
+  <span class="pill ok">configured</span>
+  {% else %}
+  <span class="pill muted">optional</span> — set <code>openai_config.json</code> or <code>OPENAI_API_KEY</code> for AI-validated change alerts
+  {% endif %}
+</p>
+
+<form class="inline" method="post" action="{{ url_for('test_sms') }}">
+  <button type="submit" class="btn secondary" {% if not sms_ok %}disabled{% endif %}>Send test SMS</button>
+</form>
+<form class="inline" method="post" action="{{ url_for('test_openai') }}">
+  <button type="submit" class="btn secondary" {% if not openai_ok %}disabled{% endif %}>Test OpenAI</button>
+</form>
+
+{% if not monitors %}
+<section class="empty">
+  <p>No sites yet. <a href="{{ url_for('add_monitor') }}">Add your first monitor</a>.</p>
+</section>
+{% else %}
+<table class="grid">
+  <thead>
+    <tr>
+      <th class="col-actions" scope="col"><span class="sr-only">Actions</span></th>
+      <th>Name</th>
+      <th>URL</th>
+      <th>Modes</th>
+      <th>Interval</th>
+      <th>Health</th>
+      <th>Last check</th>
+      <th>Last change</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for m in monitors %}
+    {% set s = state.get(m.id) %}
+    <tr class="{% if not m.enabled %}disabled{% endif %}">
+      <td class="col-actions">
+        <div class="icon-actions" role="group" aria-label="Row actions">
+          {% if m.monitor_kind == 'rss' %}
+          <a class="icon-btn" href="{{ url_for('rss_articles', mid=m.id) }}" title="Feed archive (latest articles)" aria-label="Feed archive">
+            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
+          </a>
+          {% else %}
+          <a class="icon-btn" href="{{ url_for('site_archive_index', mid=m.id) }}" title="Page snapshots (Wayback-style)" aria-label="Page snapshots">
+            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+          </a>
+          <form method="post" action="{{ url_for('force_snapshot', mid=m.id) }}" class="icon-form" title="Force snapshot (save page + images now)">
+            <button type="submit" class="icon-btn" title="Force snapshot" aria-label="Force snapshot" {% if not m.enabled %}disabled{% endif %}>
+              <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>
+            </button>
+          </form>
+          {% endif %}
+          <form method="post" action="{{ url_for('check_now', mid=m.id) }}" class="icon-form">
+            <button type="submit" class="icon-btn" title="Check now" aria-label="Check now">
+              <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 4v6h-6"/><path d="M1 20v-6h6"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+            </button>
+          </form>
+          <a class="icon-btn" href="{{ url_for('edit_monitor', mid=m.id) }}" title="Edit" aria-label="Edit">
+            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+          </a>
+          <form method="post" action="{{ url_for('delete_monitor', mid=m.id) }}" class="icon-form" onsubmit="return confirm('Delete this monitor?');">
+            <button type="submit" class="icon-btn icon-btn-danger" title="Delete" aria-label="Delete">
+              <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>
+            </button>
+          </form>
+        </div>
+      </td>
+      <td class="td-name">
+        {% set icon_base = (m.fetch_url or m.url) %}
+        {% set fav = icon_base|favicon_url %}
+        <span class="name-with-icon">
+          {% if fav %}
+          <span class="site-icon-wrap" aria-hidden="true">
+            <img
+              class="site-icon"
+              src="{{ fav }}"
+              width="22"
+              height="22"
+              alt=""
+              loading="lazy"
+              decoding="async"
+              referrerpolicy="no-referrer"
+              onerror="this.closest('.site-icon-wrap').classList.add('is-hidden')"
+            >
+          </span>
+          {% endif %}
+          <strong class="name-text">{{ m.name }}</strong>
+        </span>
+      </td>
+      <td class="url">
+        <a href="{{ m.url }}" target="_blank" rel="noopener">{{ m.url }}</a>
+        {% if m.fetch_url %}
+        <div class="sub">Fetch: <a href="{{ m.fetch_url }}" target="_blank" rel="noopener">{{ m.fetch_url }}</a></div>
+        {% endif %}
+      </td>
+      <td>
+        {% if m.monitor_kind == 'rss' %}<span class="tag rss">RSS</span>{% else %}<span class="tag">web</span>{% endif %}
+        {% if m.check_changes %}<span class="tag">changes</span>{% endif %}
+        {% if m.check_health %}<span class="tag">health</span>{% endif %}
+        {% if not m.check_changes and not m.check_health %}<span class="tag muted">—</span>{% endif %}
+      </td>
+      <td>{{ m.interval_seconds }}s</td>
+      <td>
+        {% if m.check_health %}
+          {% if s and s.last_health_ok == True %}
+          <span class="pill ok">up</span>
+          {% elif s and s.last_health_ok == False %}
+          <span class="pill bad">down</span>
+          {% else %}
+          <span class="pill muted">—</span>
+          {% endif %}
+          {% if s and s.last_response_ms is not none %}
+          <span class="sub">{{ s.last_response_ms }} ms</span>
+          {% endif %}
+          {% if s and s.last_status_code %}
+          <span class="sub">HTTP {{ s.last_status_code }}</span>
+          {% endif %}
+        {% else %}
+        <span class="muted">n/a</span>
+        {% endif %}
+      </td>
+      <td class="small">
+        {% if s and s.last_check_at %}{{ s.last_check_at|cet }}{% else %}—{% endif %}
+        {% if s and s.last_error %}
+        <div class="errhint" title="{{ s.last_error }}">Error</div>
+        {% endif %}
+      </td>
+      <td class="small td-last-change">
+        {% if m.check_changes %}
+          {% if s and s.last_change_at %}
+          <span class="last-change-cell">
+            <span class="last-change-time">{{ s.last_change_at|cet }}</span>
+            {% if s.last_change_summary %}
+            <button type="button" class="info-btn" popovertarget="chg-sum-{{ m.id }}" title="View change summary" aria-label="View change summary">
+              <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
+            </button>
+            <div id="chg-sum-{{ m.id }}" popover class="summary-popover">
+              <div class="summary-popover-inner">
+                <div class="summary-popover-head">Change summary</div>
+                <div class="summary-popover-body">{{ s.last_change_summary }}</div>
+                <button type="button" class="btn secondary summary-popover-close" popovertarget="chg-sum-{{ m.id }}" popovertargetaction="hide">Close</button>
+              </div>
+            </div>
+            {% endif %}
+          </span>
+          {% else %}—{% endif %}
+        {% else %}
+        <span class="muted">n/a</span>
+        {% endif %}
+      </td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+{% endblock %}

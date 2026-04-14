@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Feed · {{ monitor.name }} · WebMonitor{% endblock %}
+{% block body %}
+<p class="back"><a href="{{ url_for('index') }}">← Dashboard</a></p>
+<h1>RSS feed: {{ monitor.name }}</h1>
+<p class="meta">Source: <a href="{{ monitor.url }}" target="_blank" rel="noopener">{{ monitor.url }}</a></p>
+{% if updated_at %}
+<p class="meta">Archive updated: <span class="time">{{ updated_at|cet }}</span></p>
+{% endif %}
+<p class="meta">Showing up to 100 stored items (newest from the feed first).</p>
+
+{% if not items %}
+<section class="empty">
+  <p>No archived items yet. Run a check or wait for the next poll.</p>
+</section>
+{% else %}
+<ul class="article-list">
+  {% for it in items %}
+  <li class="article-card">
+    <div class="article-title">
+      {% if it.link %}
+      <a href="{{ it.link }}" target="_blank" rel="noopener">{{ it.title or '(no title)' }}</a>
+      {% else %}
+      {{ it.title or '(no title)' }}
+      {% endif %}
+    </div>
+    {% if it.published %}
+    <div class="article-meta">{{ it.published }}</div>
+    {% endif %}
+    {% if it.summary %}
+    <div class="article-summary">{{ it.summary }}</div>
+    {% endif %}
+  </li>
+  {% endfor %}
+</ul>
+{% endif %}
+{% endblock %}

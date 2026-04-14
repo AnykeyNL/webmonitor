@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}WebMonitor{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <span class="logo">◉</span>
+      <a href="{{ url_for('index') }}">WebMonitor</a>
+    </div>
+    <nav class="top-nav">
+      <a href="{{ url_for('view_change_log') }}">Change log</a>
+      <a href="{{ url_for('add_monitor') }}">Add site</a>
+    </nav>
+  </header>
+  <main class="wrap">
+    {% block body %}{% endblock %}
+  </main>
+  <footer class="foot">
+    <span>Data: <code>monitors.json</code> · <code>state.json</code> · <code>change_log.json</code> · SMS: <code>sms_config.json</code> · <code>sms_rate.json</code> · OpenAI: <code>openai_config.json</code></span>
+  </footer>
+</body>
+</html>

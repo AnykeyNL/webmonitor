@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Snapshots · {{ monitor.name }} · WebMonitor{% endblock %}
+{% block body %}
+<p class="back"><a href="{{ url_for('index') }}">← Dashboard</a></p>
+<h1>Page snapshots: {{ monitor.name }}</h1>
+<p class="meta">Saved HTML editions with images mirrored locally when a <strong>content change</strong> is detected.</p>
+<p class="meta">Fetch URL: <a href="{{ (monitor.fetch_url or monitor.url)|e }}" target="_blank" rel="noopener">{{ monitor.fetch_url or monitor.url }}</a></p>
+
+{% if not editions %}
+<section class="empty">
+  <p>No snapshots yet. Snapshots are created when the monitor reports a meaningful page change.</p>
+</section>
+{% else %}
+<ul class="edition-list">
+  {% for ed in editions %}
+  <li>
+    <a href="{{ url_for('site_archive_snapshot_view', mid=monitor.id, edition=ed) }}">{{ ed }}</a>
+  </li>
+  {% endfor %}
+</ul>
+{% endif %}
+{% endblock %}

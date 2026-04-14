@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}Change log · WebMonitor{% endblock %}
+{% block body %}
+<h1>Change log</h1>
+
+<p class="meta">
+  Times in CET/CEST (<code>{{ display_tz }}</code>). Showing up to <strong>{{ limit }}</strong> newest entries.
+  SMS delivery is capped at <strong>{{ sms_limit }}</strong> per rolling hour (extra alerts are not sent).
+  The <strong>Detected change</strong> column shows a unified diff of the raw snapshot text that triggered the hash change (for debugging false positives such as RSS noise).
+</p>
+
+{% if not entries %}
+<section class="empty">
+  <p>No recorded content changes yet. When a monitor detects a meaningful change, it appears here.</p>
+</section>
+{% else %}
+<table class="grid log-grid">
+  <thead>
+    <tr>
+      <th>When</th>
+      <th>Site</th>
+      <th>Summary</th>
+      <th>Detected change (debug)</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for e in entries %}
+    <tr>
+      <td class="small log-when">{{ e.at|cet }}</td>
+      <td class="log-site"><strong>{{ e.name }}</strong></td>
+      <td class="log-summary">{{ e.summary }}</td>
+      <td class="log-detect">
+        {% if e.detection_debug %}
+        <pre class="log-debug-pre">{{ e.detection_debug }}</pre>
+        {% else %}
+        <span class="muted">—</span>
+        {% endif %}
+      </td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+{% endblock %}

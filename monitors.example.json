@@ -1,0 +1,34 @@
+{
+  "monitors": [
+    {
+      "id": "00000000-0000-4000-8000-000000000001",
+      "name": "Example site",
+      "url": "https://example.com",
+      "fetch_url": "",
+      "check_changes": true,
+      "check_health": true,
+      "interval_seconds": 300,
+      "enabled": true,
+      "sms_on_change": true,
+      "sms_on_health_failure": false,
+      "verify_tls": true,
+      "openai_validate": true,
+      "monitor_kind": "page"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000002",
+      "name": "Example RSS",
+      "url": "https://example.com/feed.xml",
+      "fetch_url": "",
+      "check_changes": true,
+      "check_health": true,
+      "interval_seconds": 600,
+      "enabled": true,
+      "sms_on_change": true,
+      "sms_on_health_failure": false,
+      "verify_tls": true,
+      "openai_validate": true,
+      "monitor_kind": "rss"
+    }
+  ]
+}

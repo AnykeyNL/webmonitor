@@ -1,0 +1,106 @@
+{% extends "base.html" %}
+{% block title %}{{ title }} · WebMonitor{% endblock %}
+{% block body %}
+<h1>{{ title }}</h1>
+
+<form class="card" method="post">
+  <label>
+    Monitor type
+    <select name="monitor_kind" id="monitor_kind">
+      <option value="page" {% if not monitor or monitor.monitor_kind == 'page' %}selected{% endif %}>Web page (HTML)</option>
+      <option value="rss" {% if monitor and monitor.monitor_kind == 'rss' %}selected{% endif %}>RSS or Atom feed</option>
+    </select>
+  </label>
+
+  <label>
+    Display name
+    <input type="text" name="name" value="{{ monitor.name if monitor else '' }}" required placeholder="e.g. Company homepage">
+  </label>
+  <label>
+    Main URL
+    <input type="url" name="url" value="{{ monitor.url if monitor else 'https://' }}" required placeholder="https://example.com or feed URL">
+  </label>
+  <label>
+    Alternate fetch URL (optional)
+    <input type="url" name="fetch_url" value="{{ monitor.fetch_url if monitor else '' }}" placeholder="Leave empty to use main URL above">
+  </label>
+  <p class="hint page-hint">For pages: optional path to monitor (e.g. <code>/status</code>) when it differs from the main URL. Health and change checks use the fetch URL when set.</p>
+  <p class="hint rss-hint" hidden>For feeds: set the feed URL as the main URL (often ends in <code>.xml</code>, <code>/rss</code>, or <code>/atom</code>). Use “fetch URL” only if the feed lives at a different address.</p>
+
+  <fieldset>
+    <legend>What to monitor</legend>
+    <label class="check">
+      <input type="hidden" name="check_changes" value="0">
+      <input type="checkbox" name="check_changes" value="1" {% if not monitor or monitor.check_changes %}checked{% endif %}>
+      Content changes (hash of page; SMS when it changes after the first snapshot)
+    </label>
+    <label class="check">
+      <input type="hidden" name="check_health" value="0">
+      <input type="checkbox" name="check_health" value="1" {% if not monitor or monitor.check_health %}checked{% endif %}>
+      Health / responsiveness (HTTP status and latency)
+    </label>
+  </fieldset>
+
+  <fieldset>
+    <legend>Notifications</legend>
+    <label class="check">
+      <input type="hidden" name="sms_on_change" value="0">
+      <input type="checkbox" name="sms_on_change" value="1" {% if not monitor or monitor.sms_on_change %}checked{% endif %}>
+      SMS on content change
+    </label>
+    <label class="check">
+      <input type="hidden" name="sms_on_health_failure" value="0">
+      <input type="checkbox" name="sms_on_health_failure" value="1" {% if monitor and monitor.sms_on_health_failure %}checked{% endif %}>
+      SMS when health check fails (use sparingly)
+    </label>
+    <label class="check">
+      <input type="hidden" name="openai_validate" value="0">
+      <input type="checkbox" name="openai_validate" value="1" {% if not monitor or monitor.openai_validate %}checked{% endif %}>
+      Use OpenAI to confirm real content changes and write the SMS summary (requires <code>openai_config.json</code> or <code>OPENAI_API_KEY</code>)
+    </label>
+  </fieldset>
+
+  <label>
+    Check interval (seconds, minimum 30)
+    <input type="number" name="interval_seconds" min="30" step="30" value="{{ monitor.interval_seconds if monitor else 300 }}">
+  </label>
+
+  <label class="check">
+    <input type="hidden" name="enabled" value="0">
+    <input type="checkbox" name="enabled" value="1" {% if not monitor or monitor.enabled %}checked{% endif %}>
+    Enabled
+  </label>
+  <label class="check">
+    <input type="hidden" name="verify_tls" value="0">
+    <input type="checkbox" name="verify_tls" value="1" {% if not monitor or monitor.verify_tls %}checked{% endif %}>
+    Verify TLS certificates (turn off for self-signed internal HTTPS)
+  </label>
+
+  <fieldset class="run-now">
+    <legend>Initial check</legend>
+    <label class="check">
+      <input type="hidden" name="initial_check_now" value="0">
+      <input type="checkbox" name="initial_check_now" value="1" {% if not (is_edit|default(false)) %}checked{% endif %}>
+      Run a check immediately after saving (establishes baseline or compares content now)
+    </label>
+  </fieldset>
+
+  <div class="row">
+    <button type="submit" class="btn">Save</button>
+    <a class="btn secondary" href="{{ url_for('index') }}">Cancel</a>
+  </div>
+</form>
+<script>
+(function () {
+  var sel = document.getElementById("monitor_kind");
+  if (!sel) return;
+  function sync() {
+    var rss = sel.value === "rss";
+    document.querySelectorAll(".rss-hint").forEach(function (el) { el.hidden = !rss; });
+    document.querySelectorAll(".page-hint").forEach(function (el) { el.hidden = rss; });
+  }
+  sel.addEventListener("change", sync);
+  sync();
+})();
+</script>
+{% endblock %}

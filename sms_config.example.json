@@ -1,0 +1,8 @@
+{
+  "base_url": "https://192.168.1.98",
+  "username": "admin",
+  "password": "your-password-here",
+  "recipient": "+31600000000",
+  "modem_id": "3-1",
+  "verify_tls": false
+}

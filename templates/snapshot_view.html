@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Snapshot {{ edition }} · {{ monitor.name }} · WebMonitor{% endblock %}
+{% block body %}
+<p class="back snapshot-toolbar">
+  <a href="{{ url_for('site_archive_index', mid=monitor.id) }}">← Snapshots list</a>
+  <span class="toolbar-sep" aria-hidden="true">·</span>
+  <a href="{{ snapshot_url }}" target="_blank" rel="noopener">Open snapshot alone</a>
+</p>
+<h1 class="snapshot-heading">{{ monitor.name }}</h1>
+<p class="meta snapshot-meta"><code class="edition-label">{{ edition }}</code></p>
+<div class="snapshot-frame-wrap">
+  <iframe
+    class="snapshot-iframe"
+    src="{{ snapshot_url }}"
+    title="Archived page snapshot"
+    loading="lazy"
+    referrerpolicy="no-referrer"
+  ></iframe>
+</div>
+{% endblock %}

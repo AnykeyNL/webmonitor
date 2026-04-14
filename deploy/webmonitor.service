@@ -1,0 +1,27 @@
+[Unit]
+Description=WebMonitor — web dashboard and URL/RSS monitor
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=webmonitor
+Group=webmonitor
+WorkingDirectory=INSTALL_ROOT_PLACEHOLDER
+Environment=PATH=INSTALL_ROOT_PLACEHOLDER/venv/bin:/usr/local/bin:/usr/bin
+EnvironmentFile=-/etc/default/webmonitor
+ExecStart=INSTALL_ROOT_PLACEHOLDER/venv/bin/gunicorn \
+  --bind ${BIND} \
+  --workers 1 \
+  --threads 4 \
+  --timeout 120 \
+  --access-logfile - \
+  --error-logfile - \
+  wsgi:app
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target
