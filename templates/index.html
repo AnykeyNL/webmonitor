@@ -75,6 +75,7 @@
       <th>Name</th>
       <th>URL</th>
       <th>Modes</th>
+      <th>Notify</th>
       <th>Interval</th>
       <th>Health</th>
       <th>Last check</th>
@@ -149,6 +150,11 @@
         {% if m.check_changes %}<span class="tag">changes</span>{% endif %}
         {% if m.check_health %}<span class="tag">health</span>{% endif %}
         {% if not m.check_changes and not m.check_health %}<span class="tag muted">—</span>{% endif %}
+      </td>
+      <td>
+        {% if m.sms_on_change %}<span class="tag">change</span>{% endif %}
+        {% if m.sms_on_health_failure %}<span class="tag">down</span>{% endif %}
+        {% if not m.sms_on_change and not m.sms_on_health_failure %}<span class="muted">—</span>{% endif %}
       </td>
       <td>{{ m.interval_seconds }}s</td>
       <td>
