@@ -36,6 +36,11 @@ class MonitorConfig:
     verify_tls: bool = True
     openai_validate: bool = True
     monitor_kind: str = "page"
+    include_subpages: bool = False
+    subpages_max_pages: int = 500
+    expand_linked_files: bool = False
+    manifest_keys: str = ""
+    linked_files_max: int = 500
 
 
 @dataclass
@@ -52,6 +57,19 @@ class MonitorState:
     last_change_summary: str | None = None
     last_snapshot_text: str | None = None
     rss_seen_ids: list[str] | None = None
+    subpage_hashes: dict[str, str] | None = None
+
+
+def _clamp_subpages_max(v: Any) -> int:
+    return _clamp_linked_files_max(v)
+
+
+def _clamp_linked_files_max(v: Any) -> int:
+    try:
+        n = int(v if v is not None else 500)
+    except (TypeError, ValueError):
+        n = 500
+    return max(1, min(500, n))
 
 
 def default_monitors_doc() -> dict[str, Any]:
@@ -60,7 +78,7 @@ def default_monitors_doc() -> dict[str, Any]:
 
 def _norm_kind(v: Any) -> str:
     s = str(v or "page").strip().lower()
-    return s if s in ("page", "rss") else "page"
+    return s if s in ("page", "rss", "json") else "page"
 
 
 def load_monitors() -> list[MonitorConfig]:
@@ -90,6 +108,11 @@ def load_monitors() -> list[MonitorConfig]:
                     verify_tls=bool(m.get("verify_tls", True)),
                     openai_validate=bool(m.get("openai_validate", True)),
                     monitor_kind=_norm_kind(m.get("monitor_kind", "page")),
+                    include_subpages=bool(m.get("include_subpages", False)),
+                    subpages_max_pages=_clamp_subpages_max(m.get("subpages_max_pages")),
+                    expand_linked_files=bool(m.get("expand_linked_files", False)),
+                    manifest_keys=str(m.get("manifest_keys") or "").strip(),
+                    linked_files_max=_clamp_linked_files_max(m.get("linked_files_max")),
                 )
             )
         return out
@@ -129,6 +152,11 @@ def load_state() -> dict[str, MonitorState]:
                 last_change_summary=s.get("last_change_summary"),
                 last_snapshot_text=s.get("last_snapshot_text"),
                 rss_seen_ids=s.get("rss_seen_ids") if isinstance(s.get("rss_seen_ids"), list) else None,
+                subpage_hashes=(
+                    {str(k): str(v) for k, v in s.get("subpage_hashes").items()}
+                    if isinstance(s.get("subpage_hashes"), dict)
+                    else None
+                ),
             )
         return out
 
@@ -150,6 +178,7 @@ def save_state(state: dict[str, MonitorState]) -> None:
                     "last_change_summary": v.last_change_summary,
                     "last_snapshot_text": v.last_snapshot_text,
                     "rss_seen_ids": v.rss_seen_ids,
+                    "subpage_hashes": v.subpage_hashes,
                 }
                 for k, v in state.items()
             }

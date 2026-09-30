@@ -3,12 +3,14 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import os
 import uuid
 
 from apscheduler.schedulers.background import BackgroundScheduler
 from flask import Flask, abort, redirect, render_template, request, send_from_directory, url_for
+from pathlib import Path
 
 from code.change_log import list_changes
 from code.display_time import display_timezone_name, format_cet
@@ -17,13 +19,24 @@ from code.openai_validate import openai_configured as openai_ready, test_openai_
 from code.sms_client import send_sms_notification, sms_configured
 from code.sms_rate import MAX_SMS_PER_HOUR
 from code.page_archive import (
+    content_type_for_archive_file,
     delete_site_archives,
     edition_directory,
     force_page_snapshot,
+    format_archived_file_for_display,
     list_editions,
+    resolve_edition_file,
 )
 from code.rss_archive import delete_archive as delete_rss_archive, load_archive as load_rss_archive
-from code.storage import MonitorConfig, load_monitors, load_state, save_monitors, save_state
+from code.storage import (
+    MonitorConfig,
+    _clamp_linked_files_max,
+    _clamp_subpages_max,
+    load_monitors,
+    load_state,
+    save_monitors,
+    save_state,
+)
 from code.urlutil import favicon_url_for_site, hostname_from_url
 
 logging.basicConfig(level=logging.INFO)
@@ -71,7 +84,7 @@ def _redirect_after_check(site_name: str, result: str, detail: str | None):
 
 def _parse_monitor_kind() -> str:
     v = (request.form.get("monitor_kind") or "page").strip().lower()
-    return v if v in ("page", "rss") else "page"
+    return v if v in ("page", "rss", "json") else "page"
 
 
 def _parse_int(name: str, default: int) -> int:
@@ -113,6 +126,11 @@ def add_monitor():
             verify_tls=_parse_checkbox("verify_tls", True),
             openai_validate=_parse_checkbox("openai_validate", True),
             monitor_kind=_parse_monitor_kind(),
+            include_subpages=_parse_checkbox("include_subpages", False),
+            subpages_max_pages=_clamp_subpages_max(request.form.get("subpages_max_pages")),
+            expand_linked_files=_parse_checkbox("expand_linked_files", False),
+            manifest_keys=(request.form.get("manifest_keys") or "").strip(),
+            linked_files_max=_clamp_linked_files_max(request.form.get("linked_files_max")),
         )
         all_m = load_monitors()
         all_m.append(m)
@@ -134,6 +152,11 @@ def edit_monitor(mid: str):
         old_url = m.url
         old_fetch = (m.fetch_url or "").strip()
         old_kind = (m.monitor_kind or "page").strip().lower()
+        old_subpages = m.include_subpages
+        old_subpages_max = m.subpages_max_pages
+        old_expand = m.expand_linked_files
+        old_manifest_keys = (m.manifest_keys or "").strip()
+        old_linked_max = m.linked_files_max
         m.name = (request.form.get("name") or "").strip() or "Untitled"
         m.url = (request.form.get("url") or "").strip()
         m.fetch_url = (request.form.get("fetch_url") or "").strip()
@@ -146,8 +169,22 @@ def edit_monitor(mid: str):
         m.verify_tls = _parse_checkbox("verify_tls", True)
         m.openai_validate = _parse_checkbox("openai_validate", True)
         m.monitor_kind = _parse_monitor_kind()
+        m.include_subpages = _parse_checkbox("include_subpages", False)
+        m.subpages_max_pages = _clamp_subpages_max(request.form.get("subpages_max_pages"))
+        m.expand_linked_files = _parse_checkbox("expand_linked_files", False)
+        m.manifest_keys = (request.form.get("manifest_keys") or "").strip()
+        m.linked_files_max = _clamp_linked_files_max(request.form.get("linked_files_max"))
         save_monitors(monitors)
-        if old_url != m.url or old_fetch != m.fetch_url or old_kind != m.monitor_kind:
+        if (
+            old_url != m.url
+            or old_fetch != m.fetch_url
+            or old_kind != m.monitor_kind
+            or old_subpages != m.include_subpages
+            or old_subpages_max != m.subpages_max_pages
+            or old_expand != m.expand_linked_files
+            or old_manifest_keys != (m.manifest_keys or "").strip()
+            or old_linked_max != m.linked_files_max
+        ):
             st = load_state()
             st.pop(mid, None)
             save_state(st)
@@ -245,7 +282,8 @@ def rss_articles(mid: str):
 def site_archive_index(mid: str):
     monitors = load_monitors()
     m = next((x for x in monitors if x.id == mid), None)
-    if m is None or (m.monitor_kind or "page").strip().lower() == "rss":
+    kind = (m.monitor_kind or "page").strip().lower()
+    if m is None or kind == "rss":
         abort(404)
     editions = list_editions(m)
     return render_template(
@@ -287,6 +325,53 @@ def site_archive_snapshot_view(mid: str, edition: str):
     )
 
 
+def _edition_manifest_source_url(root: Path, rel_path: str) -> str | None:
+    """Original URL for a archived file path from manifest.json if present."""
+    manifest_path = root / "manifest.json"
+    if not manifest_path.is_file():
+        return None
+    try:
+        data = json.loads(manifest_path.read_text(encoding="utf-8"))
+        if not isinstance(data, list):
+            return None
+        for entry in data:
+            if isinstance(entry, dict) and entry.get("path") == rel_path:
+                u = entry.get("url")
+                return str(u) if u else None
+    except (OSError, json.JSONDecodeError, TypeError):
+        return None
+    return None
+
+
+@app.route("/archive/<mid>/<edition>/browse/<path:fname>")
+def site_archive_browse_file(mid: str, edition: str, fname: str):
+    """Render JSON/YAML snapshot files in the browser (pretty-printed)."""
+    monitors = load_monitors()
+    m = next((x for x in monitors if x.id == mid), None)
+    if m is None:
+        abort(404)
+    root = edition_directory(m, edition)
+    if not root:
+        abort(404)
+    file_path = resolve_edition_file(root, fname)
+    if not file_path:
+        abort(404)
+    lower = fname.lower()
+    if not lower.endswith((".json", ".yaml", ".yml")):
+        abort(404)
+    body = file_path.read_bytes()
+    content = format_archived_file_for_display(body, fname)
+    return render_template(
+        "archive_file_view.html",
+        title=f"{fname} · {m.name}",
+        fname=fname,
+        content=content,
+        source_url=_edition_manifest_source_url(root, fname.replace("\\", "/")),
+        back_url=url_for("site_archive_html", mid=mid, edition=edition),
+        raw_url=url_for("site_archive_file", mid=mid, edition=edition, fname=fname),
+    )
+
+
 @app.route("/archive/<mid>/<edition>/<path:fname>")
 def site_archive_file(mid: str, edition: str, fname: str):
     monitors = load_monitors()
@@ -298,6 +383,13 @@ def site_archive_file(mid: str, edition: str, fname: str):
         abort(404)
     if fname == "index.html":
         return send_from_directory(str(root), "index.html")
+    if not resolve_edition_file(root, fname):
+        abort(404)
+    mimetype = content_type_for_archive_file(fname)
+    if mimetype:
+        resp = send_from_directory(str(root), fname, mimetype=mimetype)
+        resp.headers["Content-Disposition"] = "inline"
+        return resp
     return send_from_directory(str(root), fname)
 
 

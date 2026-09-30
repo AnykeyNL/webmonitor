@@ -9,6 +9,7 @@
     <select name="monitor_kind" id="monitor_kind">
       <option value="page" {% if not monitor or monitor.monitor_kind == 'page' %}selected{% endif %}>Web page (HTML)</option>
       <option value="rss" {% if monitor and monitor.monitor_kind == 'rss' %}selected{% endif %}>RSS or Atom feed</option>
+      <option value="json" {% if monitor and monitor.monitor_kind == 'json' %}selected{% endif %}>JSON / YAML file</option>
     </select>
   </label>
 
@@ -26,6 +27,39 @@
   </label>
   <p class="hint page-hint">For pages: optional path to monitor (e.g. <code>/status</code>) when it differs from the main URL. Health and change checks use the fetch URL when set.</p>
   <p class="hint rss-hint" hidden>For feeds: set the feed URL as the main URL (often ends in <code>.xml</code>, <code>/rss</code>, or <code>/atom</code>). Use “fetch URL” only if the feed lives at a different address.</p>
+  <p class="hint json-hint" hidden>For JSON/YAML: set the file or manifest URL (e.g. <code>…/specs/index.json</code>). Use fetch URL if it differs from the display link.</p>
+
+  <fieldset class="json-fieldset json-hint" hidden>
+    <legend>JSON manifest (optional)</legend>
+    <label class="check">
+      <input type="hidden" name="expand_linked_files" value="0">
+      <input type="checkbox" name="expand_linked_files" value="1" {% if monitor and monitor.expand_linked_files %}checked{% endif %}>
+      Expand linked JSON/YAML files referenced in the manifest
+    </label>
+    <label>
+      Manifest keys (comma-separated, case-insensitive top-level JSON keys)
+      <input type="text" name="manifest_keys" value="{{ monitor.manifest_keys if monitor else '' }}" placeholder="e.g. vmware, NetMonitor">
+    </label>
+    <label>
+      Maximum files per check (1–500)
+      <input type="number" name="linked_files_max" min="1" max="500" step="1" value="{{ monitor.linked_files_max if monitor else 500 }}">
+    </label>
+    <p class="hint">When expansion is on, the manifest URL is always included plus every <code>.json</code> / <code>.yaml</code> link under the selected keys (same origin). Example: Oracle <code>specs/index.json</code> with key <code>vmware</code> tracks the index and each OpenAPI YAML under that service.</p>
+  </fieldset>
+
+  <fieldset class="subpages-fieldset page-hint">
+    <legend>Subpages (URL prefix)</legend>
+    <label class="check">
+      <input type="hidden" name="include_subpages" value="0">
+      <input type="checkbox" name="include_subpages" value="1" id="include_subpages" {% if monitor and monitor.include_subpages %}checked{% endif %}>
+      Include all linked pages under the fetch URL (same site, URL prefix only)
+    </label>
+    <label class="subpages-max" id="subpages_max_wrap">
+      Maximum pages to crawl per check (1–500)
+      <input type="number" name="subpages_max_pages" min="1" max="500" step="1" value="{{ monitor.subpages_max_pages if monitor else 500 }}">
+    </label>
+    <p class="hint">Discovery runs on every check (link-following BFS, or OpenAPI specs for Oracle <code>…/iaas/api/#/en/…</code> hash routes). Use the full browser URL including the <code>#…</code> fragment as the fetch URL when docs are a single-page app. Content on all captured pages is one unit for alerts and snapshots. Health checks use the seed URL only (HTTP, without the hash).</p>
+  </fieldset>
 
   <fieldset>
     <legend>What to monitor</legend>
@@ -96,8 +130,12 @@
   if (!sel) return;
   function sync() {
     var rss = sel.value === "rss";
+    var json = sel.value === "json";
     document.querySelectorAll(".rss-hint").forEach(function (el) { el.hidden = !rss; });
-    document.querySelectorAll(".page-hint").forEach(function (el) { el.hidden = rss; });
+    document.querySelectorAll(".json-hint").forEach(function (el) { el.hidden = !json; });
+    document.querySelectorAll(".page-hint").forEach(function (el) { el.hidden = rss || json; });
+    document.querySelectorAll(".subpages-fieldset").forEach(function (el) { el.hidden = rss || json; });
+    document.querySelectorAll(".json-fieldset").forEach(function (el) { el.hidden = !json; });
   }
   sel.addEventListener("change", sync);
   sync();

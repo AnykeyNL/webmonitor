@@ -4,6 +4,12 @@
 <p class="back"><a href="{{ url_for('index') }}">← Dashboard</a></p>
 <h1>Page snapshots: {{ monitor.name }}</h1>
 <p class="meta">Saved HTML editions with images mirrored locally when a <strong>content change</strong> is detected.</p>
+{% if monitor.include_subpages %}
+<p class="meta">This monitor captures <strong>multiple pages</strong> under the URL prefix on each snapshot; open an edition to see the page index and linked HTML files.</p>
+{% endif %}
+{% if monitor.monitor_kind == 'json' %}
+<p class="meta">JSON/YAML editions list captured files in the snapshot index; click a file to view it in the browser (pretty-printed JSON or YAML). Use <em>raw</em> for the original file.</p>
+{% endif %}
 <p class="meta">Fetch URL: <a href="{{ (monitor.fetch_url or monitor.url)|e }}" target="_blank" rel="noopener">{{ monitor.fetch_url or monitor.url }}</a></p>
 
 {% if not editions %}

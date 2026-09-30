@@ -562,3 +562,64 @@ form.inline { display: inline-block; margin: 0 0 1.5rem; }
   display: block;
   vertical-align: top;
 }
+
+.data-snapshot-index {
+  margin: 1rem 1.25rem;
+  max-width: 960px;
+}
+.data-snapshot-list {
+  line-height: 1.6;
+  padding-left: 1.25rem;
+}
+.data-snapshot-list li {
+  margin-bottom: 0.35rem;
+  word-break: break-word;
+}
+.data-snapshot-raw {
+  color: var(--muted);
+  font-size: 0.9em;
+}
+
+body.archive-file-view {
+  margin: 0;
+  min-height: 100vh;
+}
+.archive-file-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.75rem;
+  padding: 0.65rem 1rem;
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+  font-size: 0.92rem;
+}
+.archive-file-toolbar .toolbar-sep {
+  color: var(--muted);
+}
+.archive-file-label {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 0.85rem;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.archive-file-source {
+  margin: 0.75rem 1rem 0;
+}
+.archive-file-pre {
+  margin: 0.75rem 1rem 1.5rem;
+  padding: 1rem 1.1rem;
+  background: #0d1117;
+  color: #e6edf3;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: auto;
+  font-family: ui-monospace, "Cascadia Code", "Segoe UI Mono", Consolas, monospace;
+  font-size: 0.82rem;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: none;
+}

@@ -5,6 +5,8 @@ WebMonitor is a small self-hosted service that periodically checks websites and 
 ## What it does
 
 - **Web page monitors** fetch a URL (or an optional separate “fetch” URL), normalize the visible text, and compare a content hash to the previous run. When the hash changes, optional **OpenAI** validation can filter noisy diffs before an alert. On a **confirmed** change, it can save a **snapshot** of the HTML under `data/sites/`, downloading linked images into the same edition folder.
+- **Subpage (URL-prefix) monitors** (optional per page monitor) crawl same-origin links under the fetch URL on every check (up to a configurable page cap, default 500), treat all captured pages as **one unit** for change detection and alerts, and save **multi-page** snapshot editions (`index.html` plus `pages/*.html`). Health checks still use the seed URL only. For **hash-routed** doc sites (e.g. [Oracle OCI API reference](https://docs.oracle.com/en-us/iaas/api/#/en/vmware/20230701/)), set the fetch URL including the `#/…` fragment; the crawler enumerates resources from the published OpenAPI specs under `specs/index.json` instead of HTML links. Other SPAs may expose `#/…` links in HTML/JS via the same hash-prefix rules.
+- **JSON / YAML monitors** fetch a `.json`, `.yaml`, or `.yml` URL and hash normalized content (canonical JSON or whitespace-normalized YAML text). Optional **manifest expansion** walks a JSON index (e.g. [Oracle `specs/index.json`](https://docs.oracle.com/en-us/iaas/api/specs/index.json)), follows linked data files under **comma-separated top-level keys** you choose (case-insensitive, e.g. `vmware`), and treats manifest plus linked files as **one unit** for alerts and **raw-file snapshots** under `data/sites/…/files/`.
 - **RSS / Atom monitors** treat **new feed entries** (stable ids from the feed) as changes, not a hash of the whole feed text. The last **100** items per feed are stored as JSON under `data/rss_feeds/` for the article list in the UI.
 - **Health checks** (HTTP success) are optional per monitor; you can alert when a site appears down.
 - **SMS** is sent through a configurable HTTP gateway (same style as a small companion SMS API). Sends are **rate-limited** per hour to protect your gateway and bill.
@@ -69,6 +71,7 @@ If these files are missing, SMS and OpenAI features are simply unavailable until
 | `MONITOR_TICK_SECONDS` | Background scheduler tick interval (default `30`; monitors still respect their own interval). |
 | `WEBMONITOR_DISPLAY_TZ` | IANA timezone name for the dashboard clock (default `Europe/Amsterdam`). |
 | `OPENAI_*`, `SMS_*` | Overrides for OpenAI and SMS (see code). |
+| `SUBPAGE_CRAWL_MAX_SECONDS` | Wall-clock limit per subpage crawl/fetch pass (default `600`). |
 
 Under **Gunicorn/systemd**, listen address is controlled by **`BIND`** in `/etc/default/webmonitor` (see below), not `PORT`.
 

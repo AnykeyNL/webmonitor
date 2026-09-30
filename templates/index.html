@@ -144,9 +144,14 @@
         {% if m.fetch_url %}
         <div class="sub">Fetch: <a href="{{ m.fetch_url }}" target="_blank" rel="noopener">{{ m.fetch_url }}</a></div>
         {% endif %}
+        {% if m.monitor_kind == 'json' and m.manifest_keys %}
+        <div class="sub">Keys: {{ m.manifest_keys }}</div>
+        {% endif %}
       </td>
       <td>
-        {% if m.monitor_kind == 'rss' %}<span class="tag rss">RSS</span>{% else %}<span class="tag">web</span>{% endif %}
+        {% if m.monitor_kind == 'rss' %}<span class="tag rss">RSS</span>{% elif m.monitor_kind == 'json' %}<span class="tag">json</span>{% else %}<span class="tag">web</span>{% endif %}
+        {% if m.monitor_kind != 'rss' and m.include_subpages %}<span class="tag">subpages</span>{% endif %}
+        {% if m.monitor_kind == 'json' and m.expand_linked_files %}<span class="tag">manifest</span>{% endif %}
         {% if m.check_changes %}<span class="tag">changes</span>{% endif %}
         {% if m.check_health %}<span class="tag">health</span>{% endif %}
         {% if not m.check_changes and not m.check_health %}<span class="tag muted">—</span>{% endif %}

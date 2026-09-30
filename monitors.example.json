@@ -13,7 +13,9 @@
       "sms_on_health_failure": false,
       "verify_tls": true,
       "openai_validate": true,
-      "monitor_kind": "page"
+      "monitor_kind": "page",
+      "include_subpages": false,
+      "subpages_max_pages": 500
     },
     {
       "id": "00000000-0000-4000-8000-000000000002",
@@ -29,6 +31,24 @@
       "verify_tls": true,
       "openai_validate": true,
       "monitor_kind": "rss"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000003",
+      "name": "Oracle VMware API specs",
+      "url": "https://docs.oracle.com/en-us/iaas/api/specs/index.json",
+      "fetch_url": "",
+      "check_changes": true,
+      "check_health": true,
+      "interval_seconds": 3600,
+      "enabled": true,
+      "sms_on_change": true,
+      "sms_on_health_failure": false,
+      "verify_tls": true,
+      "openai_validate": true,
+      "monitor_kind": "json",
+      "expand_linked_files": true,
+      "manifest_keys": "vmware",
+      "linked_files_max": 500
     }
   ]
 }

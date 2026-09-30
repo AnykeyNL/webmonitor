@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ title }}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body class="archive-file-view">
+  <header class="archive-file-toolbar">
+    <a href="{{ back_url }}">← Snapshot index</a>
+    <span class="toolbar-sep" aria-hidden="true">·</span>
+    <a href="{{ raw_url }}">Raw file</a>
+    <span class="archive-file-label"><code>{{ fname }}</code></span>
+  </header>
+  {% if source_url %}
+  <p class="meta archive-file-source">Source: <a href="{{ source_url }}" target="_blank" rel="noopener">{{ source_url }}</a></p>
+  {% endif %}
+  <pre class="archive-file-pre">{{ content }}</pre>
+</body>
+</html>

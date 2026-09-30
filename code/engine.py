@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import copy
+import hashlib
 import logging
+from collections.abc import Callable
 from datetime import datetime, timezone
 
 from .change_log import append_change
@@ -20,6 +22,22 @@ from .storage import (
     load_state,
     save_state,
     utc_now_iso,
+)
+from .data_manifest import (
+    DataFileItem,
+    build_combined_data_snapshot_text,
+    build_data_hash_map,
+    build_url_list_for_json_monitor,
+    fetch_data_bundle,
+)
+from .site_crawl import (
+    FetchedPage,
+    build_combined_snapshot_text,
+    build_subpage_hash_map,
+    changed_urls,
+    crawl_and_fetch_subpages,
+    extract_url_sections,
+    hash_maps_equal,
 )
 from .watcher import (
     MAX_SNAPSHOT_CHARS,
@@ -152,6 +170,275 @@ def _format_change_sms(site_name: str, detail: str) -> str:
     """Single SMS line, total length capped at 160 (GSM single segment)."""
     s = f"{site_name}: {detail}".strip()
     return s[:160]
+
+
+def _combined_unit_hash(hash_map: dict[str, str]) -> str:
+    parts = [f"{u}\n{h}\n" for u, h in sorted(hash_map.items())]
+    return hashlib.sha256("".join(parts).encode("utf-8")).hexdigest()
+
+
+def _apply_health_from_seed(
+    m: MonitorConfig,
+    st: MonitorState,
+    seed: CheckResult,
+    messages: list[str],
+) -> None:
+    prev_health = st.last_health_ok
+    health_ok = (
+        seed.ok
+        and seed.status_code is not None
+        and 200 <= seed.status_code < 400
+    )
+    if m.check_health:
+        st.last_health_ok = health_ok
+        if (
+            m.sms_on_health_failure
+            and sms_configured()
+            and prev_health is not False
+            and not health_ok
+        ):
+            messages.append(
+                f"[WebMonitor] DOWN: {m.name}\n{seed.error or seed.status_code or 'unreachable'}"
+            )
+    else:
+        st.last_health_ok = None
+
+
+def _process_monitor_file_bundle(
+    m: MonitorConfig,
+    st: MonitorState,
+    seed: CheckResult,
+    messages: list[str],
+    now: str,
+    *,
+    hash_map: dict[str, str],
+    combined: str,
+    empty_error: str,
+    change_noun: str,
+    new_partial_for_changed: Callable[[set[str]], str],
+    save_archive: Callable[[], None],
+) -> list[str]:
+    st.last_check_at = now
+    st.last_error = seed.error
+    st.last_status_code = seed.status_code
+    st.last_response_ms = seed.response_ms
+    _apply_health_from_seed(m, st, seed, messages)
+
+    if not m.check_changes:
+        return messages
+
+    if not hash_map:
+        st.last_error = st.last_error or empty_error
+        return messages
+
+    unit_hash = _combined_unit_hash(hash_map)
+
+    if not st.baseline_ready:
+        st.baseline_ready = True
+        st.subpage_hashes = dict(hash_map)
+        st.last_hash = unit_hash
+        st.last_snapshot_text = combined
+        return messages
+
+    if hash_maps_equal(st.subpage_hashes, hash_map):
+        st.subpage_hashes = dict(hash_map)
+        st.last_hash = unit_hash
+        st.last_snapshot_text = combined
+        return messages
+
+    changed = changed_urls(st.subpage_hashes, hash_map)
+    prev_snapshot_raw = st.last_snapshot_text or ""
+    prev_hash_val = st.last_hash
+    old_partial = extract_url_sections(prev_snapshot_raw, changed)
+    new_partial = new_partial_for_changed(changed)
+
+    meaningful = True
+    summary: str | None = None
+    if m.openai_validate and openai_configured() and (old_partial or new_partial):
+        meaningful, summary = validate_meaningful_change(
+            old_partial or f"(no prior text for changed {change_noun})",
+            new_partial,
+            m.name,
+        )
+
+    st.subpage_hashes = dict(hash_map)
+    st.last_hash = unit_hash
+    st.last_snapshot_text = combined
+
+    if not meaningful:
+        return messages
+
+    st.last_change_at = now
+    n = len(changed)
+    if summary and summary.strip():
+        detail = summary.strip()
+    else:
+        sample = sorted(changed)[:3]
+        detail = f"{n} {change_noun} changed"
+        if sample:
+            detail += ": " + ", ".join(sample)
+        if n > 3:
+            detail += f" (+{n - 3} more)"
+    st.last_change_summary = detail[:4000]
+
+    try:
+        detection_debug = build_detection_debug(
+            old_partial,
+            new_partial,
+            prev_hash_val,
+            unit_hash,
+        )
+        append_change(
+            m.id,
+            m.name,
+            detail,
+            now,
+            detection_debug=detection_debug,
+        )
+    except Exception as e:
+        log.warning("Change log failed: %s", e)
+
+    try:
+        save_archive()
+    except Exception as e:
+        log.warning("Archive save failed: %s", e)
+
+    if m.sms_on_change and sms_configured():
+        messages.append(_format_change_sms(m.name, detail))
+
+    return messages
+
+
+def process_monitor_subpages(
+    m: MonitorConfig,
+    st: MonitorState,
+    seed: CheckResult,
+    pages: list[FetchedPage],
+    messages: list[str],
+    now: str,
+) -> list[str]:
+    hash_map = build_subpage_hash_map(pages)
+    combined = build_combined_snapshot_text(pages)
+    page_bodies = [
+        (fp.url, fp.result.body)
+        for fp in pages
+        if fp.html and fp.result.body
+    ]
+
+    def save() -> None:
+        if not page_bodies:
+            return
+        from .page_archive import save_multi_page_edition
+
+        save_multi_page_edition(
+            m,
+            page_bodies,
+            effective_fetch_url(m),
+            m.verify_tls,
+            now,
+        )
+
+    return _process_monitor_file_bundle(
+        m,
+        st,
+        seed,
+        messages,
+        now,
+        hash_map=hash_map,
+        combined=combined,
+        empty_error="No HTML pages under URL prefix",
+        change_noun="page(s)",
+        new_partial_for_changed=lambda ch: build_combined_snapshot_text(
+            pages, urls_filter=ch
+        ),
+        save_archive=save,
+    )
+
+
+def tick_monitor_json(m: MonitorConfig, st: MonitorState) -> list[str]:
+    target = effective_fetch_url(m)
+    messages: list[str] = []
+    now = utc_now_iso()
+
+    seed = fetch_url(target, verify_tls=m.verify_tls)
+    if not m.check_changes:
+        st.last_check_at = now
+        st.last_error = seed.error
+        st.last_status_code = seed.status_code
+        st.last_response_ms = seed.response_ms
+        _apply_health_from_seed(m, st, seed, messages)
+        return messages
+
+    urls, list_err = build_url_list_for_json_monitor(
+        target,
+        m.expand_linked_files,
+        m.manifest_keys,
+        m.linked_files_max,
+        seed,
+    )
+    if list_err:
+        st.last_check_at = now
+        st.last_error = list_err
+        st.last_status_code = seed.status_code
+        st.last_response_ms = seed.response_ms
+        _apply_health_from_seed(m, st, seed, messages)
+        return messages
+
+    items: list[DataFileItem] = fetch_data_bundle(urls, m.verify_tls)
+    hash_map = build_data_hash_map(items)
+    combined = build_combined_data_snapshot_text(items)
+    file_bodies = [
+        (it.url, it.result.body)
+        for it in items
+        if it.has_content and it.result.body
+    ]
+
+    def save() -> None:
+        if not file_bodies:
+            return
+        from .page_archive import save_multi_file_edition
+
+        save_multi_file_edition(m, file_bodies, target, now)
+
+    return _process_monitor_file_bundle(
+        m,
+        st,
+        seed,
+        messages,
+        now,
+        hash_map=hash_map,
+        combined=combined,
+        empty_error="No JSON/YAML content fetched",
+        change_noun="file(s)",
+        new_partial_for_changed=lambda ch: build_combined_data_snapshot_text(
+            items, urls_filter=ch
+        ),
+        save_archive=save,
+    )
+
+
+def tick_monitor_subpages(m: MonitorConfig, st: MonitorState) -> list[str]:
+    target = effective_fetch_url(m)
+    messages: list[str] = []
+    now = utc_now_iso()
+
+    seed = fetch_url(target, verify_tls=m.verify_tls)
+    if not m.check_changes:
+        st.last_check_at = now
+        st.last_error = seed.error
+        st.last_status_code = seed.status_code
+        st.last_response_ms = seed.response_ms
+        _apply_health_from_seed(m, st, seed, messages)
+        return messages
+
+    _, pages = crawl_and_fetch_subpages(
+        target,
+        target,
+        m.subpages_max_pages,
+        m.verify_tls,
+        seed_result=seed,
+    )
+    return process_monitor_subpages(m, st, seed, pages, messages, now)
 
 
 def process_monitor(
@@ -290,8 +577,12 @@ def tick_monitor(m: MonitorConfig, st: MonitorState) -> list[str]:
     kind = (m.monitor_kind or "page").strip().lower()
     if kind == "rss":
         result = fetch_rss_feed(target, verify_tls=m.verify_tls)
-    else:
-        result = fetch_url(target, verify_tls=m.verify_tls)
+        return process_monitor(m, st, result)
+    if kind == "json":
+        return tick_monitor_json(m, st)
+    if m.include_subpages:
+        return tick_monitor_subpages(m, st)
+    result = fetch_url(target, verify_tls=m.verify_tls)
     return process_monitor(m, st, result)
 
 
